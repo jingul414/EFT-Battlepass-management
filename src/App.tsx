@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, Check, ChevronLeft, ChevronRight, CircleAlert, FileQuestion,
-  FileText, Languages, ListChecks, LockKeyhole, MapPinned, Minus, Plus, RotateCcw, ShieldCheck,
+  FileText, Languages, ListChecks, LockKeyhole, MapPinned, Minus, Plus, RotateCcw,
   Target,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -236,15 +236,15 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0f110e]/94 px-4 py-3 backdrop-blur-xl lg:px-8">
-        <div className="mx-auto flex max-w-[1760px] flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-sm border border-[#c9a96a]/35 bg-[#c9a96a]/10 text-[#dec189]"><ShieldCheck className="size-5" /></div>
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] uppercase tracking-[0.26em] text-[#8e9487]">{season.name}</p>
-              <h1 className="truncate text-sm font-semibold tracking-tight text-[#f0efe9] sm:text-base">BattlePass Operations</h1>
-            </div>
-          </div>
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0f110e]/94 py-3 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1760px] flex-wrap items-center justify-between gap-2 px-4 lg:px-6 2xl:px-8">
+          <h1>
+            <img
+              src={seasonId === 1 ? './kord-breach.png' : './untar-control.png'}
+              alt={`Season ${seasonId} ${season.name}`}
+              className="h-12 w-auto sm:h-16"
+            />
+          </h1>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-5">
             <span className="hidden text-xs text-[#a9ada2] md:block">시즌 종료까지 {daysRemaining}일</span>
             <Button
