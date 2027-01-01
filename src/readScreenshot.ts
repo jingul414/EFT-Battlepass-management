@@ -4,7 +4,7 @@ import workerPath from 'tesseract.js/dist/worker.min.js?url';
 import corePath from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url';
 import english from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url';
 import { INVENTORY_DOCUMENT_IDS } from '@/lib/battlepass';
-import { findSlots, iconSignature, matchDocument, readDenominator, type Box } from '@/lib/requirements-scan';
+import { findSlots, gameRegions, iconSignature, matchDocument, readDenominator, type Box } from '@/lib/requirements-scan';
 
 function canvas(width: number, height: number) {
   const element = document.createElement('canvas');
@@ -90,22 +90,30 @@ function loadWorker() {
   });
 }
 
+function locateBattlePass(bitmap: ImageBitmap) {
+  const { width, height } = bitmap;
+  for (const box of gameRegions(width, height)) {
+    const ctx = canvas(Math.round(box.width * 1080 / box.height), 1080);
+    ctx.drawImage(bitmap, box.x, box.y, box.width, box.height, 0, 0, ctx.canvas.width, 1080);
+    const frame = ctx.getImageData(0, 0, ctx.canvas.width, 1080);
+    const slots = findSlots(frame);
+    if (slots.length) return { ctx, frame, slots };
+  }
+  throw new Error(`요구 문서 칸을 찾지 못했습니다 (${width}×${height}). 게임 창에서 Alt+PrtSc로 캡처한 뒤 Ctrl+V로 붙여넣으세요.`);
+}
+
 export async function readScreenshot(file: Blob) {
   const bitmap = await createImageBitmap(file);
-  const width = Math.round(bitmap.width * 1080 / bitmap.height);
-  if (width < 1300 || width > 3600) {
+  let capture;
+  try {
+    capture = locateBattlePass(bitmap);
+  } finally {
     bitmap.close();
-    throw new Error('오른쪽 보상과 하단 문서 8종이 보이는 전체 게임 화면을 사용하세요.');
   }
-  const ctx = canvas(width, 1080);
-  ctx.drawImage(bitmap, 0, 0, width, 1080);
-  bitmap.close();
-  const frame = ctx.getImageData(0, 0, width, 1080);
-  const slots = findSlots(frame);
-  if (!slots.length) throw new Error('요구 문서 칸을 찾지 못했습니다. 게임 화면 전체를 다시 캡처해 주세요.');
+  const { ctx, frame, slots } = capture;
 
   const inventory = INVENTORY_DOCUMENT_IDS.map((_, index) => iconSignature(frame, {
-    x: width / 2 - 432 + index * 88, y: 937, width: 80, height: 80,
+    x: frame.width / 2 - 432 + index * 88, y: 937, width: 80, height: 80,
   }));
   const worker = await loadWorker();
   try {

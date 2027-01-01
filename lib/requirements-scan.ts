@@ -32,6 +32,31 @@ export interface Box {
   height: number;
 }
 
+// Print Screen may include both displays. Crop before scaling so the bottom
+// inventory and the reward panel always share the same monitor's coordinates.
+export function gameRegions(width: number, height: number): Box[] {
+  const regions: Box[] = [];
+  function add(w: number, h: number) {
+    const ratio = w / h;
+    if (w > width || h > height || ratio < 1.2 || ratio > 3.34) return;
+    for (const x of new Set([0, width - w])) {
+      for (const y of new Set([0, height - h])) {
+        regions.push({ x, y, width: w, height: h });
+      }
+    }
+  }
+
+  if (width / height >= 2.4) {
+    // Try the two edges first, including a 16:9 game beside a narrower display.
+    const gameWidth = Math.round(height * 16 / 9);
+    add(gameWidth, height);
+    if (gameWidth * 2 !== width) add(Math.floor(width / 2), height);
+  }
+  if (width / height < 1.2) add(width, Math.floor(height / 2));
+  add(width, height);
+  return regions;
+}
+
 // Work in 1080p UI units. The claim prerequisite moves the document strip down,
 // and a seventh or eighth document compresses the cells horizontally.
 export function findSlots(frame: ImageData): Box[] {

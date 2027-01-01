@@ -188,7 +188,7 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
         <output className="text-[#a3a69b]">
           {busy ? '이 브라우저에서 이미지를 분석하고 있습니다.' : folder
             ? 'Ctrl+V로 새 캡처를 먼저 읽습니다. 새 파일이 없으면 붙여넣은 이미지를 사용합니다.'
-            : '하단 문서 8종이 보이는 전체 화면을 Ctrl+V로 붙여넣으세요.'}
+            : '게임 창에서 Alt+PrtSc로 캡처한 뒤 여기에 Ctrl+V로 붙여넣으세요.'}
         </output>
       </div>
       {error && <p role="alert" className="mt-2 text-[#dfad7d]">{error}</p>}

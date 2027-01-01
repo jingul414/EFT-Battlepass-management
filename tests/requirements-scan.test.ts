@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SEASONS } from '../lib/battlepass.ts';
-import { enhancePreview, findSlots, matchDocument, matchRewards, readDenominator } from '../lib/requirements-scan.ts';
+import { enhancePreview, findSlots, gameRegions, matchDocument, matchRewards, readDenominator } from '../lib/requirements-scan.ts';
+
+test('두 모니터 전체 캡처에서 좌우 게임 영역을 분리하고 단일 화면은 유지한다', () => {
+  const full = { x: 0, y: 0, width: 1920, height: 1080 };
+  assert.deepEqual(gameRegions(1920, 1080), [full]);
+  assert.deepEqual(gameRegions(3840, 1080), [full, { ...full, x: 1920 }]);
+  assert.deepEqual(gameRegions(3200, 1080).slice(0, 2), [full, { ...full, x: 1280 }]);
+  assert.deepEqual(gameRegions(1920, 2160), [full, { ...full, y: 1080 }]);
+});
 
 test('하단의 밝은 수량과 무관하게 어두운 문서의 명암을 살리고 투명도는 유지한다', () => {
   const pixels = new Uint8ClampedArray(4 * 10 * 10);
