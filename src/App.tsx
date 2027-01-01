@@ -78,6 +78,7 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
   const pageCount = season.claimsToAdvance.length + 1;
   const [state, setState] = useState(() => readStoredState(TRACKER_KEYS[seasonId], season));
   const [selectedPage, setSelectedPage] = useState(() => getFrontierPage(state.claimedIds, season));
+  const [editingRewardId, setEditingRewardId] = useState<number | null>(null);
   const [documentLanguage, setDocumentLanguage] = useState<DocumentLanguage>(readStoredLanguage);
   const [notice, setNotice] = useState('변경 사항은 이 브라우저에 자동 저장됩니다.');
 
@@ -225,9 +226,17 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
       : `LV.${reward.id} ${reward.name} 보상을 수동 완료했습니다. 문서 재고는 변경하지 않았습니다.`);
   };
 
+  const changePage = (page: number) => {
+    if (page !== selectedPage) {
+      setEditingRewardId(null);
+      setSelectedPage(page);
+    }
+  };
+
   const resetAll = () => {
     if (!window.confirm('현재 시즌의 모든 재고와 보상 진행 기록을 초기화할까요?')) return;
     setState(getInitialState());
+    setEditingRewardId(null);
     setSelectedPage(1);
     setNotice('모든 진행 기록을 초기화했습니다.');
   };
@@ -327,7 +336,7 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
             {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => {
               const unlocked = isPageUnlocked(page, state.claimedIds, season);
               const complete = rewardsForPage(page, rewards).every((reward) => claimedSet.has(reward.id));
-              return <button key={page} aria-current={selectedPage === page ? 'page' : undefined} className={`page-tab ${selectedPage === page ? 'page-tab-active' : ''}`} type="button" onClick={() => setSelectedPage(page)}>{complete ? <Check className="size-3" /> : !unlocked ? <LockKeyhole className="size-3" /> : null}{String(page).padStart(2, '0')}</button>;
+              return <button key={page} aria-current={selectedPage === page ? 'page' : undefined} className={`page-tab ${selectedPage === page ? 'page-tab-active' : ''}`} type="button" onClick={() => changePage(page)}>{complete ? <Check className="size-3" /> : !unlocked ? <LockKeyhole className="size-3" /> : null}{String(page).padStart(2, '0')}</button>;
             })}
           </nav>
 
@@ -342,7 +351,22 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
             </div>
             {!selectedPageUnlocked && <div className="flex items-center gap-2 border-b border-[#d1a35d]/16 bg-[#d1a35d]/6 px-5 py-3 text-xs text-[#c4ad7c]"><LockKeyhole className="size-3.5" />앞 페이지의 해금 조건을 먼저 충족해야 합니다. 요구 문서는 미리 설정할 수 있습니다.</div>}
             <div className="divide-y divide-white/7">
-              {selectedRewards.map((reward) => <RewardRow key={reward.id} reward={reward} state={state} status={rewardStatus(reward, state, selectedPageUnlocked)} selected={selectedRewardSet.has(reward.id)} documentLanguage={documentLanguage} onRequirementsChange={setRequirements} onToggleSelection={toggleRewardSelection} onToggleClaim={toggleClaim} onToggleManualClaim={toggleManualClaim} />)}
+              {selectedRewards.map((reward) => (
+                <RewardRow
+                  key={reward.id}
+                  reward={reward}
+                  state={state}
+                  status={rewardStatus(reward, state, selectedPageUnlocked)}
+                  selected={selectedRewardSet.has(reward.id)}
+                  documentLanguage={documentLanguage}
+                  quickEditorOpen={editingRewardId === reward.id}
+                  onToggleEditor={() => setEditingRewardId(editingRewardId === reward.id ? null : reward.id)}
+                  onRequirementsChange={setRequirements}
+                  onToggleSelection={toggleRewardSelection}
+                  onToggleClaim={toggleClaim}
+                  onToggleManualClaim={toggleManualClaim}
+                />
+              ))}
             </div>
           </section>
           <output aria-live="polite" className="block rounded-sm border border-white/7 bg-white/[0.02] px-4 py-3 text-xs text-[#7f857a]">{notice}</output>
@@ -418,8 +442,8 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
             <h2 className="section-title mt-1">{selectedPageUnlocked ? (selectedPage === pageCount ? '최종 페이지' : progressionNeed === 0 ? '다음 페이지 개방 가능' : '다음 페이지 진행 조건') : '현재 페이지 잠김'}</h2>
             <p className="mt-3 text-sm leading-6 text-[#8d9287]">{selectedPageUnlocked ? selectedPage === pageCount ? '모든 최종 보상을 완료하면 시즌 트랙이 끝납니다.' : progressionNeed === 0 ? `Page ${selectedPage + 1}가 개방되었습니다.` : `Page ${selectedPage + 1}를 열려면 이 페이지에서 보상 ${progressionNeed}개를 더 수령하세요.` : `Page ${selectedPage - 1}까지의 진행 조건을 먼저 충족하세요.`}</p>
             <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-4 text-xs text-[#c5c8be]">
-              <Button className="h-7 px-0 text-xs text-[#c5c8be]" variant="ghost" onClick={() => setSelectedPage(Math.max(1, selectedPage - 1))}><ChevronLeft />이전</Button>
-              <Button className="h-7 px-0 text-xs text-[#c5c8be]" disabled={selectedPage === pageCount} variant="ghost" onClick={() => setSelectedPage(Math.min(pageCount, selectedPage + 1))}>다음<ChevronRight /></Button>
+              <Button className="h-7 px-0 text-xs text-[#c5c8be]" variant="ghost" onClick={() => changePage(Math.max(1, selectedPage - 1))}><ChevronLeft />이전</Button>
+              <Button className="h-7 px-0 text-xs text-[#c5c8be]" disabled={selectedPage === pageCount} variant="ghost" onClick={() => changePage(Math.min(pageCount, selectedPage + 1))}>다음<ChevronRight /></Button>
             </div>
           </section>
 
@@ -439,12 +463,14 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div><p className="eyebrow">{label}</p><strong className="font-mono text-lg text-[#e4e2da] sm:text-xl">{value}</strong></div>;
 }
 
-function RewardRow({ reward, state, status, selected, documentLanguage, onRequirementsChange, onToggleSelection, onToggleClaim, onToggleManualClaim }: {
+function RewardRow({ reward, state, status, selected, documentLanguage, quickEditorOpen, onToggleEditor, onRequirementsChange, onToggleSelection, onToggleClaim, onToggleManualClaim }: {
   reward: Reward;
   state: TrackerState;
   status: RewardStatus;
   selected: boolean;
   documentLanguage: DocumentLanguage;
+  quickEditorOpen: boolean;
+  onToggleEditor: () => void;
   onRequirementsChange: (rewardId: number, requirements: DocumentRequirement[]) => void;
   onToggleSelection: (rewardId: number) => void;
   onToggleClaim: (reward: Reward) => void;
@@ -454,7 +480,6 @@ function RewardRow({ reward, state, status, selected, documentLanguage, onRequir
   const total = requirementTotal(requirements);
   const deficits = getRewardDeficits(reward, state);
   const manuallyClaimed = state.manualClaimedIds.includes(reward.id);
-  const [quickEditorOpen, setQuickEditorOpen] = useState(false);
 
   const documentCount = (documentId: DocumentId) => (
     requirements.find((requirement) => requirement.documentId === documentId)?.count ?? 0
@@ -514,7 +539,7 @@ function RewardRow({ reward, state, status, selected, documentLanguage, onRequir
           className="h-7 w-full rounded-sm border-white/8 text-xs text-[#999f94]"
           disabled={status === 'claimed'}
           variant="outline"
-          onClick={() => setQuickEditorOpen((open) => !open)}
+          onClick={onToggleEditor}
         >
           {quickEditorOpen ? '빠른 설정 닫기' : '빠른 설정'}
         </Button>
