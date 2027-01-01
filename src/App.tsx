@@ -577,15 +577,28 @@ function RewardRow({ reward, state, status, selected, documentLanguage, onRequir
               <p className="text-sm font-medium text-[#e3e2db]">요구 문서 빠른 설정</p>
               <p className="mt-1 text-[11px] text-[#777d72]">게임 화면에 표시된 필요량을 입력하세요. 0인 문서는 자동으로 제외됩니다.</p>
             </div>
-            <div className="text-right">
-              <p className="text-[10px] text-[#777d72]">입력 합계</p>
-              <strong className={`font-mono text-lg ${total === reward.cost ? 'text-[#b8c394]' : 'text-[#d2a36e]'}`}>{total}<span className="text-xs text-[#777d72]"> / {reward.cost}</span></strong>
+            <div className="ml-auto flex items-center gap-3">
+              <Button
+                aria-label={`레벨 ${reward.id} 요구 문서 초기화`}
+                className="rounded-sm border-white/10 text-xs text-[#a6ab9f]"
+                disabled={status === 'claimed' || total === 0}
+                size="sm"
+                variant="outline"
+                onClick={() => onRequirementsChange(reward.id, [])}
+              >
+                <RotateCcw />초기화
+              </Button>
+              <div className="text-right">
+                <p className="text-[10px] text-[#777d72]">입력 합계</p>
+                <strong className={`font-mono text-lg ${total === reward.cost ? 'text-[#b8c394]' : 'text-[#d2a36e]'}`}>{total}<span className="text-xs text-[#777d72]"> / {reward.cost}</span></strong>
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2">
             {DOCUMENTS.map((document) => {
               const count = documentCount(document.id);
+              const label = `레벨 ${reward.id} ${documentName(document, documentLanguage)}`;
               return (
                 <div
                   key={document.id}
@@ -596,10 +609,20 @@ function RewardRow({ reward, state, status, selected, documentLanguage, onRequir
                     <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ backgroundColor: document.color }} />
                     <span className={`text-xs leading-4 ${count > 0 ? 'font-medium text-[#e0e2da]' : 'text-[#a5aa9f]'}`}>{documentName(document, documentLanguage)}</span>
                   </div>
-                  <div className="mt-2 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <Button
+                      aria-label={`${label} 요구량 1개 감소`}
+                      className="inventory-step"
+                      disabled={status === 'claimed' || count === 0}
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setDocumentCount(document.id, count - 1)}
+                    >
+                      <Minus />
+                    </Button>
                     <Input
-                      aria-label={`레벨 ${reward.id} ${documentName(document, documentLanguage)} 빠른 설정 수량`}
-                      className="h-9 w-full min-w-0 rounded-sm border-white/10 px-1 text-center font-mono text-base"
+                      aria-label={`${label} 빠른 설정 수량`}
+                      className="h-9 w-11 rounded-sm border-white/10 px-1 text-center font-mono text-base"
                       disabled={status === 'claimed'}
                       min={0}
                       max={reward.cost}
@@ -608,8 +631,18 @@ function RewardRow({ reward, state, status, selected, documentLanguage, onRequir
                       onChange={(event) => setDocumentCount(document.id, Number(event.target.value))}
                     />
                     <Button
-                      aria-label={`레벨 ${reward.id} ${documentName(document, documentLanguage)}에 남은 수량 채우기`}
-                      className="h-9 w-full min-w-0 rounded-sm border-white/8 px-2 text-xs text-[#a6ab9f]"
+                      aria-label={`${label} 요구량 1개 증가`}
+                      className="inventory-step"
+                      disabled={status === 'claimed' || count >= reward.cost}
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setDocumentCount(document.id, count + 1)}
+                    >
+                      <Plus />
+                    </Button>
+                    <Button
+                      aria-label={`${label}에 남은 수량 채우기`}
+                      className="h-9 flex-1 rounded-sm border-white/8 px-2 text-xs text-[#a6ab9f]"
                       disabled={status === 'claimed'}
                       variant="outline"
                       onClick={() => fillRemaining(document.id)}
