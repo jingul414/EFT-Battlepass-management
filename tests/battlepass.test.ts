@@ -4,7 +4,9 @@ import {
   DOCUMENTS,
   INVENTORY_DOCUMENT_IDS,
   REWARDS,
+  SEASONS,
   TOTAL_COST,
+  daysUntilSeasonEnd,
   canAffordReward,
   getFrontierPage,
   getInitialState,
@@ -16,6 +18,46 @@ import {
   recommendMap,
   rewardsForPage,
 } from '../lib/battlepass.ts';
+
+test('시즌 2의 11페이지 보상 50개는 문서 499개가 필요하다', () => {
+  const { rewards, end } = SEASONS[2];
+  assert.equal(rewards.length, 50);
+  assert.deepEqual(rewards.map((reward) => reward.id), Array.from({ length: 50 }, (_, i) => i + 1));
+  assert.equal(remainingCost([], rewards), 499);
+  assert.equal(remainingCost([48], rewards), 476);
+  assert.equal(daysUntilSeasonEnd(new Date(2027, 5, 29), end), 1);
+  assert.equal(daysUntilSeasonEnd(new Date(2027, 5, 30), end), 0);
+});
+
+test('시즌 2의 페이지별 수령 조건과 최종 페이지를 적용한다', () => {
+  const season = SEASONS[2];
+  const claimed: number[] = [];
+  const thresholds = [4, 4, 2, 4, 3, 2, 3, 3, 2, 3];
+  for (const [index, count] of thresholds.entries()) {
+    const page = index + 1;
+    const ids = rewardsForPage(page, season.rewards).map((reward) => reward.id);
+    claimed.push(...ids.slice(0, count - 1));
+    assert.equal(getFrontierPage(claimed, season), page);
+    claimed.push(ids[count - 1]);
+    assert.equal(getFrontierPage(claimed, season), page + 1);
+  }
+  assert.equal(isPageUnlocked(12, claimed, season), false);
+});
+
+test('시즌 2 저장값에는 해당 시즌의 보상 비용과 맵을 적용한다', () => {
+  const season = SEASONS[2];
+  const state = normalizeState({
+    selectedRewardIds: [48, 51],
+    claimedIds: [50, 53],
+    excludedMaps: ['End of the Line'],
+    requirements: { 48: [{ documentId: 'user', count: 30 }] },
+  }, new Date(), season);
+  assert.deepEqual(state.selectedRewardIds, [48]);
+  assert.deepEqual(state.claimedIds, [50]);
+  assert.deepEqual(state.excludedMaps, ['End of the Line']);
+  assert.deepEqual(getPageDeficits(11, state, season.rewards), { user: 23 });
+  assert.equal(recommendMap({ user: 1, technical: 1 }, [], season.maps)?.name, 'End of the Line');
+});
 
 test('문서 보유 현황은 지정한 순서로 표시된다', () => {
   assert.deepEqual(INVENTORY_DOCUMENT_IDS, [

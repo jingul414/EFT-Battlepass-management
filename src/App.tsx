@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Progress } from '@/components/ui/progress';
 import {
-  DOCUMENTS, INVENTORY_DOCUMENT_IDS, MAPS, MODE_LABELS, MODE_LIMITS, REWARDS, TOTAL_COST,
+  DOCUMENTS, INVENTORY_DOCUMENT_IDS, MODE_LABELS, SEASONS, type Season,
   type DocumentId, type DocumentRequirement, type GameMode, type Reward,
   type TrackerState, canAffordReward, daysUntilSeasonEnd, getFrontierPage,
   getInitialState, getPageDeficits, getRewardDeficits, getSelectedRequirementTotals, isPageUnlocked,
@@ -17,7 +17,9 @@ import {
   requirementTotal, rewardsForPage,
 } from '@/lib/battlepass';
 
-const STORAGE_KEY = 'eft-battlepass-tracker-v1';
+const SEASON_STORAGE_KEY = 'eft-battlepass-season';
+const TRACKER_KEYS = { 1: 'eft-battlepass-tracker-v1', 2: 'eft-battlepass-tracker-v1-season-2' };
+type SeasonId = keyof typeof SEASONS;
 const LANGUAGE_STORAGE_KEY = 'eft-battlepass-document-language';
 
 type DocumentLanguage = 'ko' | 'en';
@@ -31,11 +33,11 @@ function documentName(document: (typeof DOCUMENTS)[number], language: DocumentLa
   return language === 'ko' ? document.label : document.englishLabel;
 }
 
-function readStoredState(): TrackerState {
+function readStoredState(storageKey: string, season: Season): TrackerState {
   if (typeof window === 'undefined') return getInitialState();
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return value ? normalizeState(JSON.parse(value) as Partial<TrackerState>) : getInitialState();
+    const value = window.localStorage.getItem(storageKey);
+    return value ? normalizeState(JSON.parse(value) as Partial<TrackerState>, new Date(), season) : getInitialState();
   } catch {
     return getInitialState();
   }
@@ -56,19 +58,34 @@ function rewardStatus(reward: Reward, state: TrackerState, pageUnlocked: boolean
 
 const statusCopy: Record<RewardStatus, string> = {
   claimed: '수령 완료', locked: '페이지 잠김', unconfigured: '문서 설정 필요',
-  ready: '수령 가능', short: '문서 부족',
+  ready: '완료 가능', short: '문서 부족',
 };
 
 export default function App() {
-  const initial = useMemo(() => readStoredState(), []);
-  const [state, setState] = useState<TrackerState>(initial);
-  const [selectedPage, setSelectedPage] = useState(() => getFrontierPage(initial.claimedIds));
+  const [seasonId, setSeasonId] = useState<SeasonId>(() => {
+    const stored = window.localStorage.getItem(SEASON_STORAGE_KEY);
+    if (stored === '1') return 1;
+    if (stored === '2') return 2;
+    return window.localStorage.getItem(TRACKER_KEYS[1]) ? 1 : 2;
+  });
+
+  return <Tracker key={seasonId} seasonId={seasonId} onSeasonChange={setSeasonId} />;
+}
+
+function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonChange: (id: SeasonId) => void }) {
+  const season = SEASONS[seasonId];
+  const { rewards, maps } = season;
+  const pageCount = season.claimsToAdvance.length + 1;
+  const [state, setState] = useState(() => readStoredState(TRACKER_KEYS[seasonId], season));
+  const [selectedPage, setSelectedPage] = useState(() => getFrontierPage(state.claimedIds, season));
   const [documentLanguage, setDocumentLanguage] = useState<DocumentLanguage>(readStoredLanguage);
   const [notice, setNotice] = useState('변경 사항은 이 브라우저에 자동 저장됩니다.');
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    document.title = `${season.name} · BattlePass Operations`;
+    window.localStorage.setItem(SEASON_STORAGE_KEY, String(seasonId));
+    window.localStorage.setItem(TRACKER_KEYS[seasonId], JSON.stringify(state));
+  }, [seasonId, season.name, state]);
 
   useEffect(() => {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, documentLanguage);
@@ -76,39 +93,39 @@ export default function App() {
 
   const claimedSet = useMemo(() => new Set(state.claimedIds), [state.claimedIds]);
   const claimedCount = state.claimedIds.length;
-  const frontierPage = getFrontierPage(state.claimedIds);
-  const selectedRewards = rewardsForPage(selectedPage);
+  const frontierPage = getFrontierPage(state.claimedIds, season);
+  const selectedRewards = rewardsForPage(selectedPage, rewards);
   const selectedRewardSet = useMemo(() => new Set(state.selectedRewardIds), [state.selectedRewardIds]);
-  const selectedPageUnlocked = isPageUnlocked(selectedPage, state.claimedIds);
+  const selectedPageUnlocked = isPageUnlocked(selectedPage, state.claimedIds, season);
   const selectedClaimedCount = selectedRewards.filter((reward) => claimedSet.has(reward.id)).length;
   const selectedOnPageCount = selectedRewards.filter((reward) => selectedRewardSet.has(reward.id)).length;
   const allOnPageSelected = selectedOnPageCount === selectedRewards.length;
-  const allRewardsSelected = state.selectedRewardIds.length === REWARDS.length;
+  const allRewardsSelected = state.selectedRewardIds.length === rewards.length;
   const selectedRequirementTotals = useMemo(
-    () => getSelectedRequirementTotals(state.selectedRewardIds, state.requirements),
-    [state.selectedRewardIds, state.requirements],
+    () => getSelectedRequirementTotals(state.selectedRewardIds, state.requirements, rewards),
+    [state.selectedRewardIds, state.requirements, rewards],
   );
   const selectedRequirementTotal = Object.values(selectedRequirementTotals)
     .reduce((sum, count) => sum + count, 0);
-  const selectedExpectedTotal = REWARDS.reduce(
+  const selectedExpectedTotal = rewards.reduce(
     (sum, reward) => sum + (selectedRewardSet.has(reward.id) ? reward.cost : 0),
     0,
   );
-  const selectedUnconfiguredCount = REWARDS.filter(
+  const selectedUnconfiguredCount = rewards.filter(
     (reward) => selectedRewardSet.has(reward.id) && !isRewardConfigured(reward, state),
   ).length;
-  const costRemaining = remainingCost(state.claimedIds);
-  const daysRemaining = daysUntilSeasonEnd();
+  const costRemaining = remainingCost(state.claimedIds, rewards);
+  const daysRemaining = daysUntilSeasonEnd(new Date(), season.end);
   const dailyTarget = Math.ceil(costRemaining / Math.max(1, daysRemaining + 1));
-  const dailyLimit = MODE_LIMITS[state.mode];
+  const dailyLimit = season.limits[state.mode];
   const dailyRemaining = Math.max(0, dailyLimit - state.dailyCollected);
-  const deficits = useMemo(() => getPageDeficits(frontierPage, state), [frontierPage, state]);
+  const deficits = useMemo(() => getPageDeficits(frontierPage, state, rewards), [frontierPage, state, rewards]);
   const mapRecommendation = useMemo(
-    () => recommendMap(deficits, state.excludedMaps),
-    [deficits, state.excludedMaps],
+    () => recommendMap(deficits, state.excludedMaps, maps),
+    [deficits, state.excludedMaps, maps],
   );
   const deficitTotal = Object.values(deficits).reduce((sum, count) => sum + (count ?? 0), 0);
-  const configuredOnFrontier = rewardsForPage(frontierPage).some(
+  const configuredOnFrontier = rewardsForPage(frontierPage, rewards).some(
     (reward) => !claimedSet.has(reward.id) && (state.requirements[reward.id]?.length ?? 0) > 0,
   );
 
@@ -151,7 +168,7 @@ export default function App() {
   const toggleAllSelection = () => {
     setState((current) => ({
       ...current,
-      selectedRewardIds: allRewardsSelected ? [] : REWARDS.map((reward) => reward.id),
+      selectedRewardIds: allRewardsSelected ? [] : rewards.map((reward) => reward.id),
     }));
   };
 
@@ -176,7 +193,7 @@ export default function App() {
       setNotice(`LV.${reward.id} 수령을 취소하고 문서 ${reward.cost}개를 복원했습니다.`);
       return;
     }
-    if (!isPageUnlocked(reward.page, state.claimedIds) || !canAffordReward(reward, state)) return;
+    if (!isPageUnlocked(reward.page, state.claimedIds, season) || !canAffordReward(reward, state)) return;
     setState((current) => ({
       ...current,
       inventory: requirements.reduce(
@@ -209,26 +226,26 @@ export default function App() {
   };
 
   const resetAll = () => {
-    if (!window.confirm('모든 재고와 보상 진행 기록을 초기화할까요?')) return;
+    if (!window.confirm('현재 시즌의 모든 재고와 보상 진행 기록을 초기화할까요?')) return;
     setState(getInitialState());
     setSelectedPage(1);
     setNotice('모든 진행 기록을 초기화했습니다.');
   };
 
-  const progressionNeed = Math.max(0, selectedRewards.length - 1 - selectedClaimedCount);
+  const progressionNeed = Math.max(0, (season.claimsToAdvance[selectedPage - 1] ?? 0) - selectedClaimedCount);
 
   return (
     <main className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0f110e]/94 px-4 py-3 backdrop-blur-xl lg:px-8">
-        <div className="mx-auto flex max-w-[1760px] items-center justify-between gap-4">
+        <div className="mx-auto flex max-w-[1760px] flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
             <div className="grid size-10 shrink-0 place-items-center rounded-sm border border-[#c9a96a]/35 bg-[#c9a96a]/10 text-[#dec189]"><ShieldCheck className="size-5" /></div>
             <div className="min-w-0">
-              <p className="font-mono text-[9px] uppercase tracking-[0.26em] text-[#8e9487]">KORD BREACH</p>
+              <p className="font-mono text-[9px] uppercase tracking-[0.26em] text-[#8e9487]">{season.name}</p>
               <h1 className="truncate text-sm font-semibold tracking-tight text-[#f0efe9] sm:text-base">BattlePass Operations</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-5">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-5">
             <span className="hidden text-xs text-[#a9ada2] md:block">시즌 종료까지 {daysRemaining}일</span>
             <Button
               aria-label={documentLanguage === 'ko' ? '문서 이름을 영어로 변경' : '문서 이름을 한국어로 변경'}
@@ -244,6 +261,16 @@ export default function App() {
               </NativeSelect>
               <span className="font-mono text-xs text-[#dec189]">{state.dailyCollected}/{dailyLimit}</span>
             </div>
+            <NativeSelect
+              aria-label="시즌 선택"
+              className="text-[#dec189]"
+              size="sm"
+              value={seasonId}
+              onChange={(event) => onSeasonChange(event.target.value === '1' ? 1 : 2)}
+            >
+              <NativeSelectOption value="1">시즌 1</NativeSelectOption>
+              <NativeSelectOption value="2">시즌 2</NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
       </header>
@@ -290,16 +317,16 @@ export default function App() {
           <section className="panel grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-end">
             <div>
               <div className="mb-2 flex items-center gap-2"><Activity className="size-4 text-[#c9a96a]" /><p className="eyebrow">SEASON PROGRESS</p></div>
-              <div className="flex items-end gap-3"><strong className="text-4xl font-semibold tracking-[-0.05em] text-[#f2f0e8]">{claimedCount}</strong><span className="pb-1 text-sm text-[#858a80]">/ 53 보상</span></div>
-              <Progress aria-label="전체 보상 진행률" className="mt-4 [&_[data-slot=progress-indicator]]:bg-[#c9a96a] [&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-track]]:bg-white/8" value={(claimedCount / REWARDS.length) * 100} />
+              <div className="flex items-end gap-3"><strong className="text-4xl font-semibold tracking-[-0.05em] text-[#f2f0e8]">{claimedCount}</strong><span className="pb-1 text-sm text-[#858a80]">/ {rewards.length} 보상</span></div>
+              <Progress aria-label="전체 보상 진행률" className="mt-4 [&_[data-slot=progress-indicator]]:bg-[#c9a96a] [&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-track]]:bg-white/8" value={(claimedCount / rewards.length) * 100} />
             </div>
-            <div className="grid grid-cols-3 gap-4 sm:text-right"><Stat label="CURRENT PAGE" value={`${frontierPage}/12`} /><Stat label="REMAINING" value={String(costRemaining)} /><Stat label="DAILY TARGET" value={String(dailyTarget)} /></div>
+            <div className="grid grid-cols-3 gap-4 sm:text-right"><Stat label="CURRENT PAGE" value={`${frontierPage}/${pageCount}`} /><Stat label="REMAINING" value={String(costRemaining)} /><Stat label="DAILY TARGET" value={String(dailyTarget)} /></div>
           </section>
 
           <nav aria-label="배틀패스 페이지" className="panel flex items-center gap-1 overflow-x-auto p-2">
-            {Array.from({ length: 12 }, (_, index) => index + 1).map((page) => {
-              const unlocked = isPageUnlocked(page, state.claimedIds);
-              const complete = rewardsForPage(page).every((reward) => claimedSet.has(reward.id));
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => {
+              const unlocked = isPageUnlocked(page, state.claimedIds, season);
+              const complete = rewardsForPage(page, rewards).every((reward) => claimedSet.has(reward.id));
               return <button key={page} aria-current={selectedPage === page ? 'page' : undefined} className={`page-tab ${selectedPage === page ? 'page-tab-active' : ''}`} type="button" onClick={() => setSelectedPage(page)}>{complete ? <Check className="size-3" /> : !unlocked ? <LockKeyhole className="size-3" /> : null}{String(page).padStart(2, '0')}</button>;
             })}
           </nav>
@@ -368,7 +395,7 @@ export default function App() {
                 )}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {MAPS.map((map) => {
+                {maps.map((map) => {
                   const excluded = state.excludedMaps.includes(map.name);
                   return (
                     <button
@@ -388,20 +415,20 @@ export default function App() {
 
           <section className="panel p-5">
             <p className="eyebrow">PAGE ACCESS</p>
-            <h2 className="section-title mt-1">{selectedPageUnlocked ? (selectedPage === 12 ? '최종 페이지' : progressionNeed === 0 ? '다음 페이지 개방 가능' : '다음 페이지 진행 조건') : '현재 페이지 잠김'}</h2>
-            <p className="mt-3 text-sm leading-6 text-[#8d9287]">{selectedPageUnlocked ? selectedPage === 12 ? '모든 최종 보상을 완료하면 시즌 트랙이 끝납니다.' : progressionNeed === 0 ? `Page ${selectedPage + 1}가 개방되었습니다.` : `Page ${selectedPage + 1}를 열려면 이 페이지에서 보상 ${progressionNeed}개를 더 수령하세요.` : `Page ${selectedPage - 1}까지의 진행 조건을 먼저 충족하세요.`}</p>
+            <h2 className="section-title mt-1">{selectedPageUnlocked ? (selectedPage === pageCount ? '최종 페이지' : progressionNeed === 0 ? '다음 페이지 개방 가능' : '다음 페이지 진행 조건') : '현재 페이지 잠김'}</h2>
+            <p className="mt-3 text-sm leading-6 text-[#8d9287]">{selectedPageUnlocked ? selectedPage === pageCount ? '모든 최종 보상을 완료하면 시즌 트랙이 끝납니다.' : progressionNeed === 0 ? `Page ${selectedPage + 1}가 개방되었습니다.` : `Page ${selectedPage + 1}를 열려면 이 페이지에서 보상 ${progressionNeed}개를 더 수령하세요.` : `Page ${selectedPage - 1}까지의 진행 조건을 먼저 충족하세요.`}</p>
             <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-4 text-xs text-[#c5c8be]">
               <Button className="h-7 px-0 text-xs text-[#c5c8be]" variant="ghost" onClick={() => setSelectedPage(Math.max(1, selectedPage - 1))}><ChevronLeft />이전</Button>
-              <Button className="h-7 px-0 text-xs text-[#c5c8be]" disabled={selectedPage === 12} variant="ghost" onClick={() => setSelectedPage(Math.min(12, selectedPage + 1))}>다음<ChevronRight /></Button>
+              <Button className="h-7 px-0 text-xs text-[#c5c8be]" disabled={selectedPage === pageCount} variant="ghost" onClick={() => setSelectedPage(Math.min(pageCount, selectedPage + 1))}>다음<ChevronRight /></Button>
             </div>
           </section>
 
           <section className="panel p-5">
             <p className="eyebrow">COMPLETION FORECAST</p>
-            <div className="mt-3 grid grid-cols-2 gap-3"><Stat label="DAYS LEFT" value={String(daysRemaining)} /><Stat label="TOTAL COST" value={String(TOTAL_COST)} /></div>
+            <div className="mt-3 grid grid-cols-2 gap-3"><Stat label="DAYS LEFT" value={String(daysRemaining)} /><Stat label="TOTAL COST" value={String(remainingCost([], rewards))} /></div>
             <p className="mt-4 text-xs leading-5 text-[#777d73]">모든 남은 보상을 기준으로 하루 평균 {dailyTarget}개가 필요합니다. 문서 종류와 5:1 교환 손실은 별도입니다.</p>
           </section>
-          <Button className="w-full justify-center border-white/8 text-[#8f9589]" variant="outline" onClick={resetAll}><RotateCcw />전체 기록 초기화</Button>
+          <Button className="w-full justify-center border-white/8 text-[#8f9589]" variant="outline" onClick={resetAll}><RotateCcw />현재 시즌 기록 초기화</Button>
         </aside>
       </div>
     </main>
