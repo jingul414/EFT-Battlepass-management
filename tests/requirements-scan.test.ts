@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SEASONS } from '../lib/battlepass.ts';
+import { enhancePreview, findSlots, matchDocument, matchRewards, readDenominator } from '../lib/requirements-scan.ts';
+
+test('하단의 밝은 수량과 무관하게 어두운 문서의 명암을 살리고 투명도는 유지한다', () => {
+  const pixels = new Uint8ClampedArray(4 * 10 * 10);
+  for (let i = 0; i < 100; i++) {
+    const shade = i >= 70 ? 255 : i % 2 ? 61 : 22;
+    pixels.set([shade, shade, shade, 255], i * 4);
+  }
+  enhancePreview({ data: pixels, width: 10, height: 10 });
+  assert.ok(pixels[4] - pixels[0] > 120);
+  assert.ok(pixels[4] < 230);
+  assert.equal(pixels[3], 255);
+  assert.equal(pixels.at(-2), 255);
+});
+
+test('우상단 제목은 대소문자와 구두점을 무시하되 중복 보상을 구별한다', () => {
+  const rewards = SEASONS[2].rewards;
+  assert.deepEqual(matchRewards('PONOMAREV (AFTER BATTLE)', rewards).map((item) => item.id), [50]);
+  assert.deepEqual(matchRewards('HK G3 SEF 7.62X51 BATTLE RIFLE', rewards).map((item) => item.id), [48]);
+  assert.ok(matchRewards('UNTAR GEAR CRATE', rewards).length > 1);
+  assert.deepEqual(matchRewards('CLAIM REWARD', rewards), []);
+  assert.deepEqual(matchRewards('', rewards), []);
+});
+
+test('요구량은 분모만 사용하며 읽지 못한 값은 미정으로 둔다', () => {
+  assert.equal(readDenominator('2/6'), 6);
+  assert.equal(readDenominator('1 / 1\n'), 1);
+  assert.equal(readDenominator('0/12'), 12);
+  assert.equal(readDenominator('0/'), null);
+  assert.equal(readDenominator('0/0'), null);
+});
+
+test('비활성 문서도 하단 재고와 대응하고 동점이면 직접 선택한다', () => {
+  const refs = Array.from({ length: 8 }, (_, i) => Array.from({ length: 8 }, (_, k) => Number(i === k)));
+  assert.equal(matchDocument(refs[3], refs), 'blueprint');
+  refs[6] = refs[3];
+  assert.equal(matchDocument(refs[3], refs), null);
+});
+
+test('수령 조건에 따라 높이가 달라진 1·5·7·8칸을 분리한다', () => {
+  const width = 1920;
+  const height = 500;
+  for (const [n, size, y] of [[1, 64, 257], [5, 64, 305], [7, 54, 305], [8, 47, 305]]) {
+    const data = new Uint8ClampedArray(width * height * 4).fill(168);
+    const frame = { data, width, height, colorSpace: 'srgb' } as ImageData;
+    assert.deepEqual(findSlots(frame), []);
+    for (let i = 0; i < n; i++) {
+      const x = 1440 + i * (size + 4);
+      for (let row = y; row < y + 64; row++) {
+        const offset = 4 * (row * width + x);
+        data.fill(38, offset, offset + size * 4);
+      }
+    }
+    const slots = findSlots(frame);
+    assert.equal(slots.length, n);
+    assert.equal(slots[0].y, y);
+    assert.equal(slots[0].width, size);
+  }
+});

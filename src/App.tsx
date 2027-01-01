@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Progress } from '@/components/ui/progress';
+import ScreenshotImport from './ScreenshotImport';
 import {
   DOCUMENTS, INVENTORY_DOCUMENT_IDS, MODE_LABELS, SEASONS, type Season,
   type DocumentId, type DocumentRequirement, type GameMode, type Reward,
@@ -341,6 +342,18 @@ function Tracker({ seasonId, onSeasonChange }: { seasonId: SeasonId; onSeasonCha
           </nav>
 
           <section className="panel overflow-hidden">
+            <ScreenshotImport
+              rewards={rewards}
+              claimedIds={state.claimedIds}
+              configuredIds={rewards.filter((reward) => state.requirements[reward.id]?.length).map((reward) => reward.id)}
+              english={documentLanguage === 'en'}
+              onApply={(reward, requirements) => {
+                setRequirements(reward.id, requirements);
+                changePage(reward.page);
+                setEditingRewardId(reward.id);
+                setNotice(`LV.${reward.id} ${reward.name} 요구 문서를 저장했습니다.`);
+              }}
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4">
               <div><p className="eyebrow">PAGE {String(selectedPage).padStart(2, '0')} {selectedPage === frontierPage ? '· FRONTIER' : ''}</p><h2 className="section-title">보상 및 요구 문서 설정</h2></div>
               <div className="flex flex-wrap items-center justify-end gap-2">
