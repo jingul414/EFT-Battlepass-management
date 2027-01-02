@@ -4,7 +4,7 @@ import workerPath from 'tesseract.js/dist/worker.min.js?url';
 import corePath from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url';
 import english from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url';
 import { INVENTORY_DOCUMENT_IDS } from '@/lib/battlepass';
-import { findSlots, gameRegions, iconSignature, matchDocument, readDenominator, type Box } from '@/lib/requirements-scan';
+import { findSlots, gameRegions, iconSignature, matchDocument, readDenominator, readOverviewId, type Box } from '@/lib/requirements-scan';
 
 function canvas(width: number, height: number) {
   const element = document.createElement('canvas');
@@ -79,6 +79,20 @@ async function readCount(worker: Awaited<ReturnType<typeof createWorker>>, { ima
   return digits === 1 && value ? value % 10 || null : value;
 }
 
+async function readOverview(worker: Awaited<ReturnType<typeof createWorker>>, source: HTMLCanvasElement) {
+  const center = source.width / 2;
+  await worker.setParameters({
+    tessedit_pageseg_mode: PSM.SINGLE_LINE,
+    tessedit_char_whitelist: 'OVERVIEWBP-0123456789',
+  });
+  const code = crop(source, { x: center - 340, y: 765, width: 155, height: 26 }, 5);
+  const line = (await worker.recognize(code)).data.text;
+  // The textured background can distort the last digit in line mode. Read it separately.
+  await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
+  const digits = crop(source, { x: center - 238, y: 768, width: 42, height: 22 }, 5);
+  return readOverviewId(line, (await worker.recognize(digits)).data.text);
+}
+
 function loadWorker() {
   const langPath = new URL('.', new URL(english, window.location.href)).href;
   // The worker reports model initialization failures through errorHandler.
@@ -128,7 +142,9 @@ export async function readScreenshot(file: Blob) {
         preview: ctx.getImageData(slot.x, slot.y, slot.width, slot.height),
       });
     }
-    return { title: data.text.trim(), entries };
+    // Run optional code OCR last so its settings and failures cannot disrupt title or count OCR.
+    const overviewId = await readOverview(worker, ctx.canvas).catch(() => null);
+    return { overviewId, title: data.text.trim(), entries };
   } finally {
     await worker.terminate();
   }

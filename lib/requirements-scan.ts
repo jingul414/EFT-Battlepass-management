@@ -1,5 +1,17 @@
 import { INVENTORY_DOCUMENT_IDS, type Reward } from './battlepass.ts';
 
+export function readOverviewId(line: string, suffix: string): number | null {
+  const code = line.toUpperCase().replace(/\s/g, '');
+  if (!/^[O0]VERV[I1]EW-?BP-?[O0-9]{3}$/.test(code)) return null;
+  const digits = suffix.trim();
+  return /^\d{3}$/.test(digits) ? Number(digits) || null : null;
+}
+
+export function rewardCandidates(scan: { overviewId: number | null; title: string }, rewards: Reward[], cost: number) {
+  if (scan.overviewId === null) return matchRewards(scan.title, rewards, cost);
+  return rewards.filter((reward) => reward.id === scan.overviewId && reward.cost === cost);
+}
+
 function normalizeName(name: string) {
   return name.toUpperCase().replace(/×/g, 'X').replace(/[^A-Z0-9]/g, '');
 }
