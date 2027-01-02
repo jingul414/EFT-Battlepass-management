@@ -50,7 +50,8 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
   const [error, setError] = useState('');
   const [folder, setFolder] = useState<ScreenshotDirectory | null>(null);
   const lastFolderRead = useRef(0);
-  const [scan, setScan] = useState<{ title: string; entries: Entry[] } | null>(null);
+  const [scan, setScan] = useState<{ title: string; entries: Entry[]; candidates: Reward[] } | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [rewardId, setRewardId] = useState(0);
   const previewOpen = scan !== null;
   useEffect(() => {
@@ -77,11 +78,11 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
       setScan(null);
       const { readScreenshot } = await import('./readScreenshot');
       const result = await readScreenshot(file);
-      const matches = matchRewards(result.title, rewards);
       const cost = result.entries.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
-      const candidates = matches.length === 1 ? matches : matches.filter((item) => item.cost === cost);
+      const candidates = matchRewards(result.title, rewards, cost);
+      setShowAll(false);
       setRewardId(candidates.length === 1 ? candidates[0].id : 0);
-      setScan(result);
+      setScan({ ...result, candidates });
     } catch (err) {
       setError(err instanceof Error && err.name === 'Error' ? err.message : '이미지를 읽지 못했습니다. 전체 화면 PNG로 다시 시도해 주세요.');
     } finally {
@@ -194,12 +195,22 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
       {error && <p role="alert" className="mt-2 text-[#dfad7d]">{error}</p>}
       {scan && !busy && (
         <div className="mt-3 space-y-3 rounded-sm border border-[#c9a96a]/25 bg-[#10120f] p-3">
-          <p className="break-words text-[#d8d7ce]">인식한 보상명 · {scan.title || '직접 선택해 주세요'}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="break-words text-[#d8d7ce]">인식한 보상명 · {scan.title || '직접 선택해 주세요'}</p>
+            {scan.candidates.length > 1 && (
+              <Button size="sm" variant="ghost" className="h-7 text-xs text-[#dec189]" onClick={() => {
+                if (showAll && !scan.candidates.some((item) => item.id === rewardId)) setRewardId(0);
+                setShowAll(!showAll);
+              }}>
+                {showAll ? '후보만 보기' : '전체 보상 보기'}
+              </Button>
+            )}
+          </div>
           <NativeSelect aria-label="요구 문서를 적용할 보상" className="w-full" value={rewardId} onChange={(e) => setRewardId(Number(e.target.value))}>
-            <NativeSelectOption value={0}>보상 확인 필요 · 레벨과 이름을 선택하세요</NativeSelectOption>
-            {rewards.map((item) => (
+            <NativeSelectOption value={0}>보상 확인 필요 · 페이지와 레벨을 선택하세요</NativeSelectOption>
+            {(scan.candidates.length > 1 && !showAll ? scan.candidates : rewards).map((item) => (
               <NativeSelectOption key={item.id} value={item.id} disabled={claimedIds.includes(item.id)}>
-                LV.{item.id} · {item.name} ({item.cost}개){claimedIds.includes(item.id) ? ' · 수령 완료' : ''}
+                {item.page}페이지 · LV.{item.id} · {item.name} ({item.cost}개){claimedIds.includes(item.id) ? ' · 수령 완료' : ''}
               </NativeSelectOption>
             ))}
           </NativeSelect>

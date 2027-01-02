@@ -5,7 +5,7 @@ function normalizeName(name: string) {
 }
 
 // Allow small OCR errors, but keep repeated crate and currency rewards ambiguous.
-export function matchRewards(title: string, rewards: Reward[]) {
+export function matchRewards(title: string, rewards: Reward[], cost?: number) {
   const input = normalizeName(title);
   if (input.length < 3) return [];
   const ranked = rewards.map((reward) => {
@@ -22,7 +22,10 @@ export function matchRewards(title: string, rewards: Reward[]) {
   });
   const best = Math.min(...ranked.map((item) => item.distance));
   if (best > input.length * 0.26) return [];
-  return ranked.filter((item) => item.distance === best).map((item) => item.reward);
+  const matches = ranked.filter((item) => item.distance === best).map((item) => item.reward);
+  if (matches.length < 2 || cost === undefined) return matches;
+  const sameCost = matches.filter((item) => item.cost === cost);
+  return sameCost.length ? sameCost : matches;
 }
 
 export interface Box {

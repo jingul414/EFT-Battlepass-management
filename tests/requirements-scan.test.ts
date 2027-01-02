@@ -33,6 +33,15 @@ test('우상단 제목은 대소문자와 구두점을 무시하되 중복 보�
   assert.deepEqual(matchRewards('', rewards), []);
 });
 
+test('중복 보상은 요구량이 같은 후보와 해당 페이지를 유지한다', () => {
+  const rewards = SEASONS[2].rewards;
+  const crates = matchRewards('UNTAR GEAR CRATE', rewards, 5);
+  assert.deepEqual(crates.map(({ page, id }) => [page, id]), [[4, 19], [5, 23]]);
+  assert.deepEqual(matchRewards('UNTAR GEAR CRATE', rewards, 1).map((item) => item.id), [4]);
+  assert.deepEqual(matchRewards('UNTAR GEAR CRATE', rewards, 0), matchRewards('UNTAR GEAR CRATE', rewards));
+  assert.deepEqual(matchRewards('CLAIM REWARD', rewards, 5), []);
+});
+
 test('요구량은 분모만 사용하며 읽지 못한 값은 미정으로 둔다', () => {
   assert.equal(readDenominator('2/6'), 6);
   assert.equal(readDenominator('1 / 1\n'), 1);
