@@ -4,7 +4,7 @@ import workerPath from 'tesseract.js/dist/worker.min.js?url';
 import corePath from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url';
 import english from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url';
 import { INVENTORY_DOCUMENT_IDS } from '@/lib/battlepass';
-import { findSlots, gameRegions, iconSignature, matchDocument, readDenominator, readOverviewId, type Box } from '@/lib/requirements-scan';
+import { findSlots, gameRegions, iconSignature, matchDocument, readDenominator, type Box } from '@/lib/requirements-scan';
 
 function canvas(width: number, height: number) {
   const element = document.createElement('canvas');
@@ -79,20 +79,6 @@ async function readCount(worker: Awaited<ReturnType<typeof createWorker>>, { ima
   return digits === 1 && value ? value % 10 || null : value;
 }
 
-async function readOverview(worker: Awaited<ReturnType<typeof createWorker>>, source: HTMLCanvasElement) {
-  // The item code is centered on the sheet and stays in Latin characters across languages.
-  await worker.setParameters({
-    tessedit_pageseg_mode: PSM.SINGLE_LINE,
-    tessedit_char_whitelist: 'OVERVIEWBP-0123456789',
-  });
-  const code = crop(source, { x: source.width / 2 - 340, y: 765, width: 155, height: 26 }, 5);
-  const line = (await worker.recognize(code)).data.text;
-  // Read the suffix separately: the paper texture can turn 049 into 048 in line mode.
-  await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
-  const digits = crop(source, { x: source.width / 2 - 238, y: 768, width: 42, height: 22 }, 5);
-  return readOverviewId(line, (await worker.recognize(digits)).data.text);
-}
-
 function loadWorker() {
   const langPath = new URL('.', new URL(english, window.location.href)).href;
   // The worker reports model initialization failures through errorHandler.
@@ -131,13 +117,9 @@ export async function readScreenshot(file: Blob) {
   }));
   const worker = await loadWorker();
   try {
-    const overviewId = await readOverview(worker, ctx.canvas);
-    let title = '';
-    if (overviewId === null) {
-      await worker.setParameters({ tessedit_char_whitelist: '' });
-      const heading = crop(ctx.canvas, { x: slots[0].x - 4, y: 140, width: 412, height: 42 }, 3);
-      title = (await worker.recognize(heading)).data.text.trim();
-    }
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+    const heading = crop(ctx.canvas, { x: slots[0].x - 4, y: 140, width: 412, height: 42 }, 3);
+    const { data } = await worker.recognize(heading);
     const entries = [];
     for (const slot of slots) {
       entries.push({
@@ -146,7 +128,7 @@ export async function readScreenshot(file: Blob) {
         preview: ctx.getImageData(slot.x, slot.y, slot.width, slot.height),
       });
     }
-    return { overviewId, title, entries };
+    return { title: data.text.trim(), entries };
   } finally {
     await worker.terminate();
   }

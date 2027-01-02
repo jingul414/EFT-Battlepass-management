@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { DOCUMENTS, type DocumentId, type DocumentRequirement, type Reward } from '@/lib/battlepass';
-import { enhancePreview, rewardCandidates } from '@/lib/requirements-scan';
+import { enhancePreview, matchRewards } from '@/lib/requirements-scan';
 import { clipboardImage, latestScreenshot, pastedImage, pickScreenshots, type ScreenshotDirectory } from '@/lib/screenshot-input';
 
 interface Entry {
@@ -50,7 +50,7 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
   const [error, setError] = useState('');
   const [folder, setFolder] = useState<ScreenshotDirectory | null>(null);
   const lastFolderRead = useRef(0);
-  const [scan, setScan] = useState<{ overviewId: number | null; title: string; entries: Entry[]; candidates: Reward[] } | null>(null);
+  const [scan, setScan] = useState<{ title: string; entries: Entry[]; candidates: Reward[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [rewardId, setRewardId] = useState(0);
   const previewOpen = scan !== null;
@@ -79,7 +79,7 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
       const { readScreenshot } = await import('./readScreenshot');
       const result = await readScreenshot(file);
       const cost = result.entries.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
-      const candidates = rewardCandidates(result, rewards, cost);
+      const candidates = matchRewards(result.title, rewards, cost);
       setShowAll(false);
       setRewardId(candidates.length === 1 ? candidates[0].id : 0);
       setScan({ ...result, candidates });
@@ -196,11 +196,7 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
       {scan && !busy && (
         <div className="mt-3 space-y-3 rounded-sm border border-[#c9a96a]/25 bg-[#10120f] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="break-words text-[#d8d7ce]">
-              {scan.overviewId !== null
-                ? `인식한 보상 코드 · OVERVIEW-BP-${String(scan.overviewId).padStart(3, '0')}`
-                : `인식한 보상명 · ${scan.title || '직접 선택해 주세요'}`}
-            </p>
+            <p className="break-words text-[#d8d7ce]">인식한 보상명 · {scan.title || '직접 선택해 주세요'}</p>
             {scan.candidates.length > 1 && (
               <Button size="sm" variant="ghost" className="h-7 text-xs text-[#dec189]" onClick={() => {
                 if (showAll && !scan.candidates.some((item) => item.id === rewardId)) setRewardId(0);
@@ -210,9 +206,6 @@ export default function ScreenshotImport({ rewards, claimedIds, configuredIds, e
               </Button>
             )}
           </div>
-          {scan.overviewId !== null && !scan.candidates.length && (
-            <p className="text-[#dfad7d]">현재 시즌의 보상 번호와 요구량 합계가 일치하는지 확인하고 보상을 직접 선택하세요.</p>
-          )}
           <NativeSelect aria-label="요구 문서를 적용할 보상" className="w-full" value={rewardId} onChange={(e) => setRewardId(Number(e.target.value))}>
             <NativeSelectOption value={0}>보상 확인 필요 · 페이지와 레벨을 선택하세요</NativeSelectOption>
             {(scan.candidates.length > 1 && !showAll ? scan.candidates : rewards).map((item) => (
