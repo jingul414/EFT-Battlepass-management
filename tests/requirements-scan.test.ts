@@ -1,7 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SEASONS } from '../lib/battlepass.ts';
-import { enhancePreview, findSlots, gameRegions, matchDocument, matchRewards, readDenominator } from '../lib/requirements-scan.ts';
+import { enhancePreview, findSlots, gameRegions, matchDocument, matchRewards, readDenominator, readOverviewId, rewardCandidates } from '../lib/requirements-scan.ts';
+
+test('중앙 아이템 코드의 세 자리 번호만 읽고 페이지나 총기명에 섞인 숫자는 무시한다', () => {
+  assert.equal(readOverviewId('OVERVIEW-BP-048\n'), 48);
+  assert.equal(readOverviewId('OVERVIEW-BP-048', '049\n'), 49);
+  assert.equal(readOverviewId('PAGE 11/11', '049'), null);
+  assert.equal(readOverviewId('overview - bp - O49'), 49);
+  assert.equal(readOverviewId('OVERVIEWBP004'), 4);
+  for (const text of ['048', 'PAGE 11/11', 'OVERVIEW-BP-04', 'OVERVIEW-BP-0049', 'HK G3 SEF 7.62X51']) {
+    assert.equal(readOverviewId(text), null);
+  }
+});
+
+test('번호와 비용이 맞는 보상을 우선하고 충돌하면 이름으로 대체하지 않는다', () => {
+  const rewards = SEASONS[2].rewards;
+  const ids = (overviewId: number | null, cost: number) =>
+    rewardCandidates({ overviewId, title: 'UNTAR GEAR CRATE' }, rewards, cost).map((item) => item.id);
+  assert.deepEqual(ids(48, 23), [48]);
+  assert.deepEqual(ids(49, 29), [49]);
+  assert.deepEqual(ids(23, 5), [23]);
+  assert.deepEqual(ids(48, 1), []);
+  assert.deepEqual(ids(51, 1), []);
+  assert.deepEqual(ids(null, 5), [19, 23]);
+});
 
 test('두 모니터 전체 캡처에서 좌우 게임 영역을 분리하고 단일 화면은 유지한다', () => {
   const full = { x: 0, y: 0, width: 1920, height: 1080 };
